@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Central de entregas — demonstração</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#0b0e14;color:#f3f5f9;font:15px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
+.top{display:flex;align-items:center;gap:8px;padding:calc(8px + env(safe-area-inset-top)) 12px 8px;background:rgba(14,17,24,.92);border-bottom:1px solid rgba(255,255,255,.1)}
+.mk{background:#ea580c;border-radius:8px;padding:3px 7px;font-weight:800;font-size:12px}.top b{font-size:15px}.demo{margin-left:auto;font-size:11px;font-weight:700;background:#334155;border-radius:99px;padding:3px 9px}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:8px 10px}
+.kpi{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:6px 8px}.kpi small{display:block;font-size:10.5px;color:#a9b0be;line-height:1.2}.kpi b{font-size:18px}
+.kpi.al b{color:#f87171}.kpi.ds{background:linear-gradient(135deg,rgba(249,115,22,.3),rgba(255,255,255,.05));border-color:rgba(251,146,60,.4)}
+#mapa{position:absolute;left:0;right:0;bottom:0}
+.sheet{position:absolute;left:0;right:0;bottom:0;max-height:44%;overflow:auto;background:rgba(14,17,24,.94);backdrop-filter:blur(14px);border-top:1px solid rgba(255,255,255,.15);border-radius:20px 20px 0 0;padding:10px 12px calc(14px + env(safe-area-inset-bottom));z-index:500;transition:max-height .25s}
+.sheet.min{max-height:128px}
+.puxa{width:44px;height:5px;border-radius:9px;background:#4b5563;margin:0 auto 8px;cursor:pointer}
+.card{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.13);border-radius:14px;padding:10px 12px;margin-bottom:8px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.grow{flex:1}
+.av{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-weight:800;border:2px solid #fff;flex:none}
+.st{font-size:12px;font-weight:700;border-radius:99px;padding:2px 9px;background:#1e3a8a;color:#bfdbfe}.st.ok{background:#14532d;color:#bbf7d0}.st.wa{background:#713f12;color:#fde68a}
+.muted{color:#a9b0be;font-size:13px}.eta{font-size:14px;margin-top:4px;color:#fbbf24;font-weight:700}
+.sec{font-size:12px;font-weight:800;color:#a9b0be;margin:10px 2px 6px;text-transform:none}
+button,.bt{min-height:44px;border:0;border-radius:99px;padding:0 16px;font:600 15px system-ui,sans-serif;cursor:pointer;color:#fff;background:#2a303c;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+.pri{background:#ea580c}.ok{background:#16a34a}.az{background:#2563eb}
+.tl{display:flex;flex-wrap:wrap;gap:4px;align-items:center}.ev{font-size:12px;border-radius:8px;padding:2px 7px;background:rgba(255,255,255,.1)}.ev.v{background:#14532d}
+.pinLoja span{display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:#ea580c;color:#fff;font:800 11px system-ui;border:3px solid #fff;box-shadow:0 4px 12px rgba(0,0,0,.4)}
+.pinPed span{display:inline-block;padding:3px 8px;border-radius:9px;background:#2563eb;color:#fff;font:800 13px system-ui;border:2px solid #fff;box-shadow:0 4px 12px rgba(0,0,0,.4);white-space:nowrap}
+.pinMoto em{position:absolute;top:38px;left:50%;transform:translateX(-50%);background:#0b0e14;color:#fff;font:700 11px system-ui;font-style:normal;border-radius:6px;padding:1px 6px;white-space:nowrap}
+.leaflet-control-attribution{font-size:9px}.leaflet-popup-content-wrapper{background:#111827;color:#f3f5f9;border-radius:14px}.leaflet-popup-tip{background:#111827}.leaflet-popup-content{margin:10px 12px;font:13px/1.4 system-ui}
+.aviso{background:#7c2d12;border-radius:12px;padding:8px 10px;font-size:13px;margin-bottom:8px}
+.tabs{display:flex;gap:6px;margin-bottom:8px}.tabs button{min-height:36px;font-size:13px;padding:0 12px}.tabs button.on{background:#f3f5f9;color:#111}
+.hide{display:none!important}
+.drv{max-width:440px;margin:0 auto}.cob{font-size:18px;font-weight:800;color:#fbbf24}
+.dois{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.dois .bt,.full{width:100%}
+@media(min-width:900px){.kpis{grid-template-columns:repeat(8,minmax(0,1fr))}.sheet{left:auto;right:12px;bottom:12px;top:auto;width:380px;border-radius:20px;max-height:calc(100% - 24px)}.sheet.min{max-height:calc(100% - 24px)}}
+@media(prefers-reduced-motion:reduce){.sheet{transition:none}}
+</style></head><body>
+<div class="top"><span class="mk">PDV</span><b>Central de entregas</b><span class="demo">SIMULAÇÃO</span></div>
+<div class="kpis" id="kpis"></div>
+<div id="mapa"></div>
+<div class="sheet" id="sheet"><div class="puxa" id="puxa"></div>
+  <div class="tabs"><button class="on" id="tCen">Central</button><button id="tEnt">Visão do entregador</button></div>
+  <div id="vCen"><div id="msg" class="aviso">Procurando o endereço no mapa...</div><div id="lado"></div></div>
+  <div id="vEnt" class="hide"></div>
+</div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+{
+const DEST_TXT = 'Avenida Vila Rica, 389';
+const ACEL = 10; // simulação 10x mais rápida que o tempo real
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const hora = t => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+const km = (a, b) => { const R = 6371, r = x => x * Math.PI / 180, dLa = r(b[0] - a[0]), dLo = r(b[1] - a[1]); const h = Math.sin(dLa / 2) ** 2 + Math.cos(r(a[0])) * Math.cos(r(b[0])) * Math.sin(dLo / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
+const MOTO = { nome: 'João Silva', cor: '#2563eb' };
+const ped = { num: 27, cliente: 'Cliente teste', endereco: DEST_TXT, itens: '2x X-Burguer, 1x Batata frita, 1x Refrigerante lata', cobrar: 'R$ 63,00', pag: 'Dinheiro (troco para R$ 100,00)' };
+const ev = [], S = { fase: 'pronto', i: 0, prog: 0, rota: null, loja: null, dest: null, cid: '', chegando: false, t0: 0 };
+const addEv = (t) => { ev.push({ t, h: Date.now() }); desenhar(); };
+const mapa = L.map('mapa', { zoomControl: false }).setView([-23.91, -52.34], 14);
+L.control.zoom({ position: 'topright' }).addTo(mapa);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap · rotas OSRM' }).addTo(mapa);
+function ajustaMapa() { const t = $('.kpis').getBoundingClientRect().bottom; $('#mapa').style.top = t + 'px'; mapa.invalidateSize(); }
+addEventListener('resize', ajustaMapa); ajustaMapa();
+const motoSVG = c => `<svg viewBox="0 0 48 48" width="40" height="40"><circle cx="24" cy="24" r="21" fill="${c}" stroke="#fff" stroke-width="3"/><g fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="14" cy="30" r="5"/><circle cx="34" cy="30" r="5"/><path d="M14 30h9l5-9h6M28 21l-3-5h-4M34 30l-4-9"/></g></svg>`;
+let mkMoto = null, linhaRota = null, linhaFeita = null;
+
+async function geo(q) {
+  const u = 'https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&countrycodes=br&limit=1&q=' + encodeURIComponent(q);
+  const r = await fetch(u, { headers: { 'Accept-Language': 'pt-BR' } }); const j = await r.json(); return j[0] || null;
+}
+async function iniciar() {
+  try {
+    let d = await geo(DEST_TXT + ', Peabiru, PR');
+    if (!d) d = await geo(DEST_TXT + ', Paraná');
+    if (!d) d = await geo(DEST_TXT);
+    if (!d) { $('#msg').textContent = 'Não achei a Av. Vila Rica, 389 no mapa gratuito (OpenStreetMap). Confira o nome da rua e da cidade.'; return; }
+    S.dest = [+d.lat, +d.lon];
+    const a = d.address || {}; S.cid = a.city || a.town || a.village || a.municipality || '';
+    ped.endereco = [a.road || 'Av. Vila Rica', a.house_number || '389'].join(', ') + (a.suburb ? ' — ' + a.suburb : '');
+    const exato = !!a.house_number;
+    // loja de exemplo: centro da mesma cidade (no PDV é o endereço cadastrado da loja)
+    const c = S.cid ? await geo(S.cid + ', ' + (a.state || '')) : null;
+    S.loja = c ? [+c.lat, +c.lon] : [S.dest[0] + 0.01, S.dest[1] + 0.01];
+    if (km(S.loja, S.dest) < 0.4) S.loja = [S.loja[0] + 0.008, S.loja[1] - 0.006];
+    $('#msg').innerHTML = `Endereço encontrado: <b>${esc(ped.endereco)}${S.cid ? ', ' + esc(S.cid) : ''}</b>${exato ? '' : ' (o número 389 não está no mapa gratuito: o ponto é a avenida)'}. A loja de exemplo fica no centro da cidade.`;
+    L.marker(S.loja, { icon: L.divIcon({ className: 'pinLoja', html: '<span>PDV</span>', iconSize: [38, 38], iconAnchor: [19, 19] }) }).addTo(mapa).bindTooltip('Loja (exemplo)');
+    L.marker(S.dest, { icon: L.divIcon({ className: 'pinPed', html: `<span>#${ped.num}</span>`, iconSize: [46, 26], iconAnchor: [23, 26] }) }).addTo(mapa)
+      .bindPopup(`<b>#${ped.num} ${esc(ped.cliente)}</b><br>${esc(ped.endereco)}<br>${esc(ped.itens)}<br><b>Cobrar ${ped.cobrar}</b>`);
+    enquadrar();
+    const o = await fetch(`https://router.project-osrm.org/route/v1/driving/${S.loja[1]},${S.loja[0]};${S.dest[1]},${S.dest[0]}?overview=full&geometries=geojson`).then(r => r.json()).catch(() => null);
+    const rt = o && o.routes && o.routes[0];
+    if (rt) { S.rota = { linha: rt.geometry.coordinates.map(p => [p[1], p[0]]), km: rt.distance / 1000, min: rt.duration / 60 }; }
+    else { S.rota = { linha: [S.loja, S.dest], km: km(S.loja, S.dest) * 1.3, min: null }; $('#msg').innerHTML += '<br>Serviço de rotas fora do ar agora: sem previsão de chegada.'; }
+    linhaRota = L.polyline(S.rota.linha, { color: MOTO.cor, weight: 5, opacity: .85 }).addTo(mapa);
+    enquadrar(); S.seg = [0]; for (let i = 1; i < S.rota.linha.length; i++) S.seg.push(S.seg[i - 1] + km(S.rota.linha[i - 1], S.rota.linha[i]));
+    addEv('Pedido confirmado'); addEv('Pronto para sair');
+  } catch (e) { $('#msg').textContent = 'Sem internet ou o mapa gratuito não respondeu. Tente de novo em instantes.'; }
+}
+function enquadrar() { const pts = [S.loja, S.dest].concat(S.rota ? S.rota.linha : []); const sh = innerWidth >= 900 ? 0 : $('#sheet').offsetHeight; mapa.fitBounds(pts, { paddingTopLeft: [40, 50], paddingBottomRight: [innerWidth >= 900 ? 420 : 40, sh + 30] }); }
+function posEm(frac) { const tot = S.seg[S.seg.length - 1], alvo = tot * frac; let i = S.seg.findIndex(v => v >= alvo); if (i <= 0) return S.rota.linha[0]; const a = S.rota.linha[i - 1], b = S.rota.linha[i], f = (alvo - S.seg[i - 1]) / ((S.seg[i] - S.seg[i - 1]) || 1); return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]; }
+function sair() {
+  if (!S.rota || S.fase !== 'pronto') return;
+  S.fase = 'rota'; S.t0 = Date.now(); addEv('Saiu para entrega'); addEv('Entregador iniciou');
+  mkMoto = L.marker(S.loja, { zIndexOffset: 1000, icon: L.divIcon({ className: 'pinMoto', html: motoSVG(MOTO.cor) + `<em>${MOTO.nome.split(' ')[0]}</em>`, iconSize: [40, 40], iconAnchor: [20, 20] }) }).addTo(mapa).bindPopup(popMoto);
+  linhaFeita = L.polyline([], { color: MOTO.cor, weight: 3, opacity: .5, dashArray: '4 6' }).addTo(mapa);
+  passo();
+}
+const durSim = () => ((S.rota.min || S.rota.km * 2) * 60000) / ACEL;
+function passo() {
+  if (S.fase !== 'rota') return;
+  S.prog = Math.min(1, (Date.now() - S.t0) / durSim());
+  const p = posEm(S.prog); mkMoto.setLatLng(p); linhaFeita.addLatLng(p); S.ult = Date.now();
+  if (!S.chegando && km(p, S.dest) < 0.5) { S.chegando = true; addEv('Chegando (menos de 500 m)'); }
+  if (mkMoto.isPopupOpen()) mkMoto.setPopupContent(popMoto());
+  desenhar();
+  if (S.prog >= 1) { S.fase = 'chegou'; addEv('Entregador chegou'); return; }
+  setTimeout(passo, 1000);
+}
+function etaTxt() { if (!S.rota) return ''; const rest = 1 - S.prog, k = S.rota.km * rest; return S.rota.min != null ? `Faltam ${k.toFixed(1).replace('.', ',')} km, cerca de ${Math.max(1, Math.round(S.rota.min * rest))} min (rota sem trânsito)` : `Faltam ${k.toFixed(1).replace('.', ',')} km`; }
+function popMoto() { return `<div class="row"><span class="av" style="background:${MOTO.cor}">JS</span><div><b>${MOTO.nome}</b><br><span class="muted">${S.fase === 'rota' ? 'Em entrega' : S.fase === 'chegou' ? 'Chegou no cliente' : 'Disponível'}</span></div></div>
+  <div style="margin-top:6px"><b>Pedido #${ped.num}</b> · ${esc(ped.cliente)}<br>${esc(ped.endereco)}<br>Saiu às ${S.t0 ? hora(S.t0) : '-'}<br>Última localização: ${S.ult ? hora(S.ult) : '-'} (GPS do celular, ao vivo)<br><b style="color:#fbbf24">${etaTxt()}</b></div>`; }
+function kpis() {
+  const r = S.fase === 'rota' || S.fase === 'chegou', f = S.fase === 'fim';
+  const k = [['Entregadores disponíveis', r ? 1 : 2], ['Em entrega', r ? 1 : 0], ['Sem localização recente', 0], ['Em preparação', 1], ['Prontos para sair', S.fase === 'pronto' ? 1 : 0, S.fase === 'pronto' ? 'ds' : ''], ['Em rota', r ? 1 : 0], ['Atrasadas', 0], ['Concluídos hoje', f ? 4 : 3]];
+  $('#kpis').innerHTML = k.map(x => `<div class="kpi ${x[2] || ''}"><small>${x[0]}</small><b>${x[1]}</b></div>`).join('');
+}
+function desenhar() {
+  kpis(); const tl = `<div class="tl">${ev.map((e, i) => `<span class="ev ${i === ev.length - 1 ? 'v' : ''}">${hora(e.h)} ${esc(e.t)}</span>`).join('')}</div>`;
+  const motoCard = `<div class="card" id="cMoto"><div class="row"><span class="av" style="background:${MOTO.cor}">JS</span><div class="grow"><b>${MOTO.nome}</b> <span class="muted">moto azul</span><br>
+    <span class="st ${S.fase === 'rota' ? '' : S.fase === 'chegou' ? 'wa' : 'ok'}">${S.fase === 'rota' ? 'Em entrega' : S.fase === 'chegou' ? 'Chegou no cliente' : 'Disponível'}</span></div></div>
+    ${S.fase === 'rota' || S.fase === 'chegou' ? `<div class="eta">${S.fase === 'chegou' ? 'Chegou às ' + hora(Date.now()) : etaTxt()}</div><div class="muted">Posição: GPS do celular, ao vivo, às ${S.ult ? hora(S.ult) : '-'}</div>` : ''}</div>
+    <div class="card"><div class="row"><span class="av" style="background:#dc2626">PM</span><div class="grow"><b>Pedro Mendes</b> <span class="muted">moto vermelha</span><br><span class="st ok">Disponível</span></div></div></div>`;
+  const pedCard = `<div class="card" style="border-left:5px solid ${S.fase === 'pronto' ? '#d97706' : MOTO.cor}"><b>#${ped.num} ${esc(ped.cliente)}</b> <span class="muted">WhatsApp</span><br><span class="muted">${esc(ped.endereco)}${S.cid ? ', ' + esc(S.cid) : ''}</span><br>${esc(ped.itens)}<br><b>${ped.cobrar}</b> · ${esc(ped.pag)}${S.rota ? `<br><span class="muted">${S.rota.km.toFixed(1).replace('.', ',')} km da loja pela rua${S.rota.min != null ? ' · cerca de ' + Math.round(S.rota.min) + ' min' : ''}</span>` : ''}
+    <div class="row" style="margin-top:8px">${S.fase === 'pronto' ? `<button class="pri grow" id="bSair" ${S.rota ? '' : 'disabled'}>Saiu pra entrega (sugerido: ${MOTO.nome.split(' ')[0]})</button>` : S.fase === 'chegou' ? '<button class="ok grow" id="bFim">Receber pagamento e concluir</button>' : S.fase === 'fim' ? '<span class="st ok">Entregue e pago</span>' : ''}</div>
+    <div class="sec">Linha do tempo</div>${tl}</div>`;
+  const pronto = S.fase === 'pronto' ? pedCard : '<div class="muted card">Nenhum.</div>', rota = S.fase === 'rota' || S.fase === 'chegou' ? pedCard : '<div class="muted card">Nenhum.</div>', concl = S.fase === 'fim' ? pedCard : '';
+  $('#lado').innerHTML = `<div class="sec">Entregadores</div>${motoCard}<div class="sec">Prontos para sair</div>${pronto}<div class="sec">Em rota</div>${rota}${concl ? '<div class="sec">Concluídos hoje</div>' + concl : ''}
+    <div class="row" style="margin-top:8px"><button id="bRe" class="grow">Recomeçar simulação</button></div>
+    <p class="muted">Simulação ${ACEL}x mais rápida. Mapa, endereço, rota, km e tempo são reais (OpenStreetMap e OSRM, grátis). A moto anda pela rota calculada; no dia a dia ela anda com o GPS do celular do entregador.</p>`;
+  const bs = $('#bSair'); if (bs) bs.onclick = sair; const bf = $('#bFim'); if (bf) bf.onclick = () => { S.fase = 'fim'; addEv('Pago no PDV'); addEv('Entregue'); };
+  const c = $('#cMoto'); if (c) c.onclick = () => { if (mkMoto) { mapa.setView(mkMoto.getLatLng(), 16); mkMoto.openPopup(); } };
+  $('#bRe').onclick = () => location.reload();
+  entregador();
+}
+function entregador() {
+  const dest = S.dest ? S.dest.join(',') : encodeURIComponent(ped.endereco);
+  $('#vEnt').innerHTML = `<div class="drv"><h3 style="margin:4px 0">Olá, João</h3><p class="muted">É isso que o entregador vê no celular dele, pelo link que o PDV manda no WhatsApp.</p>
+    <div class="card"><b style="font-size:18px">1. Pedido #${ped.num}</b> ${S.fase === 'chegou' ? '<span class="st wa">Cheguei</span>' : S.fase === 'rota' ? '<span class="st">A caminho</span>' : S.fase === 'fim' ? '<span class="st ok">Finalizada</span>' : ''}
+    <div style="margin-top:4px"><b>${esc(ped.cliente)}</b><br>${esc(ped.endereco)}${S.cid ? ', ' + esc(S.cid) : ''}</div><div class="muted">${esc(ped.itens)}</div>
+    <div class="cob">Cobrar ${ped.cobrar} <span class="muted">(${esc(ped.pag)})</span></div>
+    <div class="dois"><a class="bt az" href="https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=${dest}" target="_blank" rel="noopener">Rota no Maps</a><a class="bt" href="https://waze.com/ul?ll=${dest}&navigate=yes" target="_blank" rel="noopener">Waze</a></div>
+    ${S.fase === 'pronto' ? '<button class="pri full" style="margin-top:8px" id="dIni">Iniciar entrega</button>' : S.fase === 'rota' ? '<button class="az full" style="margin-top:8px" id="dChe">Cheguei no cliente</button>' : S.fase === 'chegou' ? '<button class="ok full" style="margin-top:8px" id="dFim">Finalizar entrega</button>' : ''}</div></div>`;
+  const a = $('#dIni'); if (a) a.onclick = sair;
+  const b = $('#dChe'); if (b) b.onclick = () => { S.prog = 1; S.fase = 'chegou'; mkMoto.setLatLng(S.dest); addEv('Entregador chegou'); };
+  const c = $('#dFim'); if (c) c.onclick = () => { S.fase = 'fim'; addEv('Entregador finalizou'); addEv('Pago no PDV'); addEv('Entregue'); };
+}
+$('#tCen').onclick = () => { $('#tCen').classList.add('on'); $('#tEnt').classList.remove('on'); $('#vCen').classList.remove('hide'); $('#vEnt').classList.add('hide'); };
+$('#tEnt').onclick = () => { $('#tEnt').classList.add('on'); $('#tCen').classList.remove('on'); $('#vEnt').classList.remove('hide'); $('#vCen').classList.add('hide'); };
+$('#puxa').onclick = () => $('#sheet').classList.toggle('min');
+desenhar(); ajustaMapa(); iniciar();
+}
+</script></body></html>
