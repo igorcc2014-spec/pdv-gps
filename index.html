@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Entrega — localização</title>
+<style>
+body{margin:0;font:16px/1.45 system-ui,sans-serif;background:#0b0e14;color:#f3f5f9;min-height:100vh;display:grid;place-items:center}
+.box{width:min(420px,92vw);background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.15);border-radius:22px;padding:24px}
+h1{font-size:22px;margin:0 0 6px}p{color:#b8bfcc;margin:8px 0}
+button{width:100%;min-height:56px;border:0;border-radius:99px;font-size:17px;font-weight:700;margin-top:12px;cursor:pointer}
+.ok{background:#22c55e;color:#fff}.para{background:#333a48;color:#fff}
+.st{font-size:15px;padding:12px;border-radius:12px;background:rgba(255,255,255,.06);margin-top:12px}
+.pisca{display:inline-block;width:10px;height:10px;border-radius:50%;background:#22c55e;margin-right:6px;animation:p 1.2s infinite}@keyframes p{50%{opacity:.2}}
+.hide{display:none}
+</style></head><body><div class="box">
+<h1 id="tit">Compartilhar localização</h1>
+<p id="txt">A loja vai ver no mapa onde você está <b>somente enquanto esta página estiver aberta e o rastreio ligado</b>. Mantenha a tela ligada durante a entrega. Ao terminar, toque em "Parar".</p>
+<button class="ok" id="ligar">Autorizar e começar</button>
+<button class="para hide" id="parar">Parar de compartilhar</button>
+<div class="st" id="st">Rastreio desligado.</div>
+</div>
+<script>
+const SB = 'https://eucvblibydeayoxlxgqf.supabase.co', KEY = 'sb_publishable_m2MmKsFmi2KIbaVXj0WQLQ_7k5-GDSK';
+const q = new URLSearchParams(location.hash.slice(1)), loja = q.get('l') || '', ent = q.get('m') || '', nome = q.get('n') || '';
+const $ = s => document.querySelector(s); let watch = null, lock = null, ultimo = 0, enviados = 0;
+if (nome) $('#tit').textContent = 'Olá, ' + nome;
+if (loja.length < 16 || ent.length < 16) { $('#st').textContent = 'Link incompleto. Peça um novo link para a loja.'; $('#ligar').disabled = true; }
+async function enviar(p) {
+  if (Date.now() - ultimo < 15000) return; ultimo = Date.now();
+  try {
+    const r = await fetch(SB + '/rest/v1/rpc/pdv_gps_enviar', { method: 'POST', headers: { apikey: KEY, Authorization: 'Bearer ' + KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_loja: loja, p_entregador: ent, p_lat: p.coords.latitude, p_lng: p.coords.longitude, p_precisao: Math.round(p.coords.accuracy || 0), p_ts: p.timestamp || Date.now() }) });
+    const t = await r.json(); if (t === 'ok') enviados++;
+    $('#st').innerHTML = `<span class="pisca"></span>Compartilhando. Última posição enviada às ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })} (${enviados} envios).`;
+  } catch (e) { $('#st').textContent = 'Sem internet agora. Vou tentar de novo sozinho.'; ultimo = 0; }
+}
+async function telaLigada() { try { if ('wakeLock' in navigator) lock = await navigator.wakeLock.request('screen'); } catch (e) {} }
+document.addEventListener('visibilitychange', () => { if (watch !== null && document.visibilityState === 'visible') telaLigada(); });
+$('#ligar').onclick = () => {
+  if (!navigator.geolocation) return $('#st').textContent = 'Este celular não tem GPS no navegador.';
+  $('#st').textContent = 'Aguardando a permissão de localização...';
+  watch = navigator.geolocation.watchPosition(enviar, e => { $('#st').textContent = e.code === 1 ? 'Permissão negada. Libere a localização para este site nas configurações do navegador.' : 'Não consegui pegar o GPS. Vá para um lugar aberto.'; }, { enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 });
+  telaLigada(); $('#ligar').classList.add('hide'); $('#parar').classList.remove('hide');
+};
+$('#parar').onclick = () => { if (watch !== null) navigator.geolocation.clearWatch(watch); watch = null; if (lock) lock.release(); $('#st').textContent = 'Rastreio parado. Obrigado!'; $('#parar').classList.add('hide'); $('#ligar').classList.remove('hide'); };
+</script></body></html>
