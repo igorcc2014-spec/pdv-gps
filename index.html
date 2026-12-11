@@ -1,44 +1,107 @@
 <!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Entrega — localização</title>
+<meta name="robots" content="noindex">
+<title>Entregas</title>
 <style>
-body{margin:0;font:16px/1.45 system-ui,sans-serif;background:#0b0e14;color:#f3f5f9;min-height:100vh;display:grid;place-items:center}
-.box{width:min(420px,92vw);background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.15);border-radius:22px;padding:24px}
-h1{font-size:22px;margin:0 0 6px}p{color:#b8bfcc;margin:8px 0}
-button{width:100%;min-height:56px;border:0;border-radius:99px;font-size:17px;font-weight:700;margin-top:12px;cursor:pointer}
-.ok{background:#22c55e;color:#fff}.para{background:#333a48;color:#fff}
-.st{font-size:15px;padding:12px;border-radius:12px;background:rgba(255,255,255,.06);margin-top:12px}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.45 system-ui,sans-serif;background:#0b0e14;color:#f3f5f9;min-height:100vh}
+.wrap{width:min(480px,100%);margin:0 auto;padding:16px}
+h1{font-size:22px;margin:4px 0}p{color:#b8bfcc;margin:6px 0}.muted{color:#9aa3b2;font-size:14px}
+.box{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.15);border-radius:20px;padding:16px;margin-top:12px}
+button,.bt{display:block;width:100%;min-height:52px;border:0;border-radius:99px;font-size:16px;font-weight:700;margin-top:10px;cursor:pointer;text-align:center;text-decoration:none;line-height:52px;padding:0 12px}
+.ok{background:#22c55e;color:#fff}.para{background:#333a48;color:#fff}.azul{background:#2563eb;color:#fff}.lar{background:#ea580c;color:#fff}.cinza{background:#2a303c;color:#fff}
+button:disabled{opacity:.45}
+.dois{display:grid;grid-template-columns:1fr 1fr;gap:8px}.dois .bt,.dois button{margin-top:8px}
+.st{font-size:14px;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.06);margin-top:10px}
 .pisca{display:inline-block;width:10px;height:10px;border-radius:50%;background:#22c55e;margin-right:6px;animation:p 1.2s infinite}@keyframes p{50%{opacity:.2}}
+.num{font-size:20px;font-weight:800}.cob{font-size:18px;font-weight:800;color:#fbbf24}.tag{display:inline-block;font-size:12px;font-weight:700;border-radius:99px;padding:2px 9px;background:#334155;margin-left:6px}
+.tag.ok{background:#16a34a}.tag.az{background:#2563eb}
 .hide{display:none}
-</style></head><body><div class="box">
-<h1 id="tit">Compartilhar localização</h1>
-<p id="txt">A loja vai ver no mapa onde você está <b>somente enquanto esta página estiver aberta e o rastreio ligado</b>. Mantenha a tela ligada durante a entrega. Ao terminar, toque em "Parar".</p>
-<button class="ok" id="ligar">Autorizar e começar</button>
-<button class="para hide" id="parar">Parar de compartilhar</button>
-<div class="st" id="st">Rastreio desligado.</div>
+</style></head><body><div class="wrap">
+<h1 id="tit">Entregas</h1>
+<p class="muted" id="loja"></p>
+<div class="box">
+  <b>Localização</b>
+  <p class="muted" id="txt">A loja vê no mapa onde você está <b>somente durante a entrega e enquanto esta página estiver aberta</b>. Se você bloquear a tela, trocar de aplicativo ou fechar o navegador, o celular para de mandar a posição.</p>
+  <button class="ok" id="ligar">Autorizar localização e começar</button>
+  <button class="para hide" id="parar">Parar de compartilhar</button>
+  <div class="st" id="st">Localização desligada.</div>
+</div>
+<div id="pedidos"></div>
+<p class="muted" style="margin-top:16px" id="rod"></p>
 </div>
 <script>
 const SB = 'https://eucvblibydeayoxlxgqf.supabase.co', KEY = 'sb_publishable_m2MmKsFmi2KIbaVXj0WQLQ_7k5-GDSK';
 const q = new URLSearchParams(location.hash.slice(1)), loja = q.get('l') || '', ent = q.get('m') || '', nome = q.get('n') || '';
-const $ = s => document.querySelector(s); let watch = null, lock = null, ultimo = 0, enviados = 0;
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const brl = v => 'R$ ' + (+v || 0).toFixed(2).replace('.', ',');
+let watch = null, lock = null, ultimo = 0, enviados = 0, dados = null, feitos = {};
+try { feitos = JSON.parse(localStorage.getItem('feitos-' + ent) || '{}'); } catch (e) {}
 if (nome) $('#tit').textContent = 'Olá, ' + nome;
+const rpc = (f, b) => fetch(SB + '/rest/v1/rpc/' + f, { method: 'POST', headers: { apikey: KEY, Authorization: 'Bearer ' + KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
 if (loja.length < 16 || ent.length < 16) { $('#st').textContent = 'Link incompleto. Peça um novo link para a loja.'; $('#ligar').disabled = true; }
+
+/* ---------- pedidos ---------- */
+async function carregar() {
+  if (loja.length < 16 || ent.length < 16) return;
+  try {
+    const r = await rpc('pdv_ent_ler', { p_loja: loja, p_token: ent });
+    if (r.status === 404) { $('#pedidos').innerHTML = ''; $('#rod').textContent = 'Modo só localização.'; return; }
+    if (!r.ok) throw new Error('erro ' + r.status);
+    dados = await r.json(); desenhar();
+    $('#rod').textContent = 'Atualizado às ' + new Date().toLocaleTimeString('pt-BR') + '. Atualiza sozinho.';
+  } catch (e) { $('#rod').textContent = 'Sem internet agora. Tentando de novo...'; }
+}
+const destino = p => encodeURIComponent(p.endereco + (p.bairro ? ', ' + p.bairro : '') + (dados && dados.cidade ? ', ' + dados.cidade : ''));
+function rotaUrl(p) { return 'https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=' + (p.lat ? p.lat + ',' + p.lng : destino(p)); }
+function wazeUrl(p) { return p.lat ? `https://waze.com/ul?ll=${p.lat},${p.lng}&navigate=yes` : `https://waze.com/ul?q=${destino(p)}&navigate=yes`; }
+function desenhar() {
+  if (dados && dados.loja) $('#loja').textContent = dados.loja;
+  const l = (dados && dados.pedidos) || [];
+  if (!l.length) { $('#pedidos').innerHTML = '<div class="box"><b>Nenhuma entrega com você agora.</b><p class="muted">Quando a loja mandar um pedido pra você, ele aparece aqui sozinho.</p></div>'; if (watch !== null) pararGps('Sem entregas: localização parada automaticamente.'); return; }
+  $('#pedidos').innerHTML = l.map((p, i) => {
+    const f = Object.assign({}, p.ev || {}, feitos[p.id] || {});
+    const st = f.finalizar ? '<span class="tag ok">Finalizada</span>' : f.cheguei ? '<span class="tag az">Cheguei</span>' : f.iniciar ? '<span class="tag">A caminho</span>' : '';
+    return `<div class="box"><div><span class="num">${i + 1}. Pedido #${esc(p.num)}</span>${st}</div>
+      <div style="margin-top:6px"><b>${esc(p.cliente || 'Cliente')}</b></div>
+      <div>${esc(p.endereco)}${p.bairro ? ' — ' + esc(p.bairro) : ''}</div>
+      ${p.obs ? `<div class="muted">Obs.: ${esc(p.obs)}</div>` : ''}
+      ${p.itens ? `<div class="muted">${esc(p.itens)}</div>` : ''}
+      <div class="cob" style="margin-top:6px">${p.pago ? 'Já pago' : 'Cobrar ' + brl(p.cobrar)}${p.pagamento ? ` <span class="muted">(${esc(p.pagamento)})</span>` : ''}</div>
+      <div class="dois"><a class="bt azul" href="${rotaUrl(p)}" target="_blank" rel="noopener">Rota no Maps</a><a class="bt cinza" href="${wazeUrl(p)}" target="_blank" rel="noopener">Waze</a></div>
+      ${p.telefone ? `<a class="bt cinza" href="tel:${esc(String(p.telefone).replace(/[^\d+]/g, ''))}">Ligar para o cliente</a>` : ''}
+      ${f.finalizar ? '' : !f.iniciar ? `<button class="lar" onclick="acao('${esc(p.id)}','iniciar')">Iniciar entrega</button>` : !f.cheguei ? `<button class="azul" onclick="acao('${esc(p.id)}','cheguei')">Cheguei no cliente</button>` : `<button class="ok" onclick="acao('${esc(p.id)}','finalizar')">Finalizar entrega</button>`}
+    </div>`;
+  }).join('');
+}
+async function acao(id, tipo) {
+  if (tipo === 'finalizar' && !confirm('Confirmar que o pedido foi entregue?')) return;
+  if (tipo === 'iniciar' && watch === null) ligarGps();
+  feitos[id] = Object.assign(feitos[id] || {}, { [tipo]: Date.now() }); try { localStorage.setItem('feitos-' + ent, JSON.stringify(feitos)); } catch (e) {} desenhar();
+  try { const r = await rpc('pdv_ent_evento', { p_loja: loja, p_token: ent, p_pedido: id, p_tipo: tipo, p_ts: Date.now() }); const t = await r.json(); if (t !== 'ok') throw new Error(t); }
+  catch (e) { delete feitos[id][tipo]; try { localStorage.setItem('feitos-' + ent, JSON.stringify(feitos)); } catch (x) {} desenhar(); alert('Não consegui avisar a loja (' + (e.message || 'sem internet') + '). Tente de novo.'); }
+}
+
+/* ---------- GPS ---------- */
 async function enviar(p) {
   if (Date.now() - ultimo < 15000) return; ultimo = Date.now();
   try {
-    const r = await fetch(SB + '/rest/v1/rpc/pdv_gps_enviar', { method: 'POST', headers: { apikey: KEY, Authorization: 'Bearer ' + KEY, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ p_loja: loja, p_entregador: ent, p_lat: p.coords.latitude, p_lng: p.coords.longitude, p_precisao: Math.round(p.coords.accuracy || 0), p_ts: p.timestamp || Date.now() }) });
+    const r = await rpc('pdv_gps_enviar', { p_loja: loja, p_entregador: ent, p_lat: p.coords.latitude, p_lng: p.coords.longitude, p_precisao: Math.round(p.coords.accuracy || 0), p_ts: p.timestamp || Date.now() });
     const t = await r.json(); if (t === 'ok') enviados++;
-    $('#st').innerHTML = `<span class="pisca"></span>Compartilhando. Última posição enviada às ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })} (${enviados} envios).`;
+    $('#st').innerHTML = `<span class="pisca"></span>Compartilhando. Última posição às ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })} (${enviados} envios). Mantenha esta página aberta.`;
   } catch (e) { $('#st').textContent = 'Sem internet agora. Vou tentar de novo sozinho.'; ultimo = 0; }
 }
 async function telaLigada() { try { if ('wakeLock' in navigator) lock = await navigator.wakeLock.request('screen'); } catch (e) {} }
-document.addEventListener('visibilitychange', () => { if (watch !== null && document.visibilityState === 'visible') telaLigada(); });
-$('#ligar').onclick = () => {
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { if (watch !== null) telaLigada(); carregar(); } });
+function ligarGps() {
   if (!navigator.geolocation) return $('#st').textContent = 'Este celular não tem GPS no navegador.';
   $('#st').textContent = 'Aguardando a permissão de localização...';
   watch = navigator.geolocation.watchPosition(enviar, e => { $('#st').textContent = e.code === 1 ? 'Permissão negada. Libere a localização para este site nas configurações do navegador.' : 'Não consegui pegar o GPS. Vá para um lugar aberto.'; }, { enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 });
   telaLigada(); $('#ligar').classList.add('hide'); $('#parar').classList.remove('hide');
-};
-$('#parar').onclick = () => { if (watch !== null) navigator.geolocation.clearWatch(watch); watch = null; if (lock) lock.release(); $('#st').textContent = 'Rastreio parado. Obrigado!'; $('#parar').classList.add('hide'); $('#ligar').classList.remove('hide'); };
+}
+function pararGps(msg) { if (watch !== null) navigator.geolocation.clearWatch(watch); watch = null; if (lock) { lock.release(); lock = null; } $('#st').textContent = msg || 'Localização parada. Obrigado!'; $('#parar').classList.add('hide'); $('#ligar').classList.remove('hide'); }
+$('#ligar').onclick = ligarGps;
+$('#parar').onclick = () => pararGps();
+carregar(); setInterval(carregar, 20000);
 </script></body></html>
